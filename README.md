@@ -88,7 +88,7 @@ npm start
 
 ## Этапы разработки
 
-1. Попросила Claude (https://claude.ai/ Sonnet 4.6) составить промпт по ТЗ:
+### 1. Попросила Claude (https://claude.ai/ Sonnet 4.6) составить промпт по ТЗ:
 
 ```
 составь промпт для антигравити. требования: Необходимо создать Telegram-бота, который:
@@ -119,4 +119,25 @@ npm start
 2. Инструкцию по запуску (README.md)
 ```
 
-2. Вставила промпт в Antigravity Claude Opus 4.6 и получила рабочий код бота
+### 2. Вставила промпт в Antigravity Claude Opus 4.6 и получила рабочий код бота
+
+### 3. Добавление поддержки контекста диалога и управление им
+
+```
+Ты реализуешь production-ready javascript код.
+
+Требования:
+- строго следуй /specs/search-spec.md
+- не упрощай архитектуру
+- реализуй:
+  - Storage (YAML)
+  - ContextManager
+  - Summarization pipeline
+  - Logging
+- код должен быть разбит на файлы:
+  - context_manager.py
+  - storage.py
+  - summarizer.py
+- не используй mock-логику
+- используй Ollama REST API
+```

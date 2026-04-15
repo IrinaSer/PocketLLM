@@ -1,7 +1,7 @@
-import dotenv from "dotenv";
+import "dotenv/config";
 import TelegramBot from "node-telegram-bot-api";
-
-dotenv.config();
+import { ContextManager } from "./context_manager";
+import { Message } from "./storage";
 
 // --- Configuration ---
 
@@ -14,22 +14,20 @@ if (!BOT_TOKEN) {
   process.exit(1);
 }
 
-// --- Ollama API ---
+// --- Ollama chat API ---
 
-interface OllamaResponse {
-  response: string;
+interface OllamaChatResponse {
+  message: { role: string; content: string };
   done: boolean;
 }
 
-async function askOllama(prompt: string): Promise<string> {
-  const url = `${OLLAMA_URL}/api/generate`;
-
-  const res = await fetch(url, {
+async function askOllama(messages: Message[]): Promise<string> {
+  const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: MODEL_NAME,
-      prompt,
+      messages,
       stream: false,
     }),
   });
@@ -38,34 +36,46 @@ async function askOllama(prompt: string): Promise<string> {
     throw new Error(`Ollama returned HTTP ${res.status}: ${res.statusText}`);
   }
 
-  const data = (await res.json()) as OllamaResponse;
-  return data.response;
+  const data = (await res.json()) as OllamaChatResponse;
+  return data.message.content;
 }
 
 // --- Telegram Bot ---
 
 const bot = new TelegramBot(BOT_TOKEN, { polling: true });
+const contextManager = new ContextManager();
 
 console.log("🤖 Bot started. Waiting for messages...");
 
 bot.on("message", async (msg) => {
   const chatId = msg.chat.id;
+  const userId = String(msg.from?.id ?? chatId);
   const text = msg.text;
 
-  if (!text) return; // ignore non-text messages
+  if (!text) return;
 
-  console.log(`📩 [${msg.from?.username || msg.from?.id}]: ${text}`);
+  console.log(`📩 [${msg.from?.username ?? userId}]: ${text}`);
+
+  let thinkingMsgId: number | undefined;
 
   try {
     const thinkingMsg = await bot.sendMessage(chatId, "⏳ Думаю...");
+    thinkingMsgId = thinkingMsg.message_id;
 
-    const answer = await askOllama(text);
+    const prompt = await contextManager.handleUserMessage(userId, text);
 
-    // Delete the "thinking" message and send the real answer
-    await bot.deleteMessage(chatId, thinkingMsg.message_id);
+    const answer = await askOllama(prompt);
+
+    await contextManager.handleModelResponse(userId, text, answer);
+
+    await bot.deleteMessage(chatId, thinkingMsgId);
     await bot.sendMessage(chatId, answer || "🤷 Пустой ответ от модели.");
   } catch (err) {
-    console.error("❌ Ollama error:", err);
+    console.error("❌ Error:", err);
+
+    if (thinkingMsgId) {
+      await bot.deleteMessage(chatId, thinkingMsgId).catch(() => undefined);
+    }
 
     const errorMessage =
       err instanceof Error ? err.message : "Неизвестная ошибка";
